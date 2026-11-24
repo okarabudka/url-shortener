@@ -50,6 +50,8 @@ func TestSave(t *testing.T) {
 		{name: "missing url", body: `{"alias":"example"}`, wantStatus: http.StatusBadRequest, wantError: "field URL is a required field"},
 		{name: "javascript url", body: `{"url":"javascript:alert(1)"}`, wantStatus: http.StatusBadRequest, wantError: "field URL is not a valid http(s) URL"},
 		{name: "not a url", body: `{"url":"example"}`, wantStatus: http.StatusBadRequest, wantError: "field URL is not a valid http(s) URL"},
+		{name: "url too long", body: `{"url":"https://example.com/` + strings.Repeat("a", 2029) + `"}`, wantStatus: http.StatusBadRequest, wantError: "field URL must be at most 2048 characters long"},
+		{name: "body too large", body: `{"url":"https://example.com/` + strings.Repeat("a", save.MaxBodyBytes) + `"}`, wantStatus: http.StatusRequestEntityTooLarge, wantError: "request body too large"},
 		{name: "alias with slash", body: `{"url":"https://example.com","alias":"a/b"}`, wantStatus: http.StatusBadRequest, wantError: "field Alias may only contain letters and digits"},
 		{name: "alias too long", body: `{"url":"https://example.com","alias":"` + strings.Repeat("a", 33) + `"}`, wantStatus: http.StatusBadRequest, wantError: "field Alias must be at most 32 characters long"},
 		{name: "alias taken", body: `{"url":"https://example.com","alias":"example"}`, saveErr: storage.ErrURLExists, wantStatus: http.StatusConflict, wantError: "alias already exists", wantSaved: true},
