@@ -23,7 +23,7 @@ type URLGetter interface {
 // New returns the redirect handler. The route must define the {alias} URL parameter.
 func New(log *slog.Logger, urlGetter URLGetter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		const op = "handlers.url.redirect.New"
+		const op = "handlers.redirect.New"
 
 		log := log.With(
 			slog.String("op", op),

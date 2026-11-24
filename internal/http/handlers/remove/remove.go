@@ -23,7 +23,7 @@ type URLDeleter interface {
 // New returns the delete handler. The route must define the {alias} URL parameter.
 func New(log *slog.Logger, urlDeleter URLDeleter) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		const op = "handlers.url.remove.New"
+		const op = "handlers.remove.New"
 
 		log := log.With(
 			slog.String("op", op),
