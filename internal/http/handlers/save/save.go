@@ -3,6 +3,7 @@ package save
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -19,6 +20,9 @@ import (
 
 // MaxBodyBytes caps the request body: a URL of at most 2048 characters plus an alias fits with room to spare.
 const MaxBodyBytes = 4 << 10
+
+// MaxAliasAttempts bounds how often a generated alias is regenerated after it collides with a stored one.
+const MaxAliasAttempts = 5
 
 // Request is the body of POST /url.
 type Request struct {
@@ -94,13 +98,8 @@ func New(log *slog.Logger, urlSaver URLSaver, aliasLength int) http.HandlerFunc 
 			return
 		}
 
-		alias := req.Alias
-		if alias == "" {
-			alias = random.NewRandomString(aliasLength)
-		}
-
-		id, err := urlSaver.SaveURL(req.URL, alias)
-		if errors.Is(err, storage.ErrURLExists) {
+		alias, id, err := saveURL(urlSaver, req, aliasLength)
+		if errors.Is(err, storage.ErrURLExists) && req.Alias != "" {
 			log.Info("alias already exists", slog.String("alias", alias))
 
 			render.Status(r, http.StatusConflict)
@@ -125,4 +124,30 @@ func New(log *slog.Logger, urlSaver URLSaver, aliasLength int) http.HandlerFunc 
 			Alias:    alias,
 		})
 	}
+}
+
+// saveURL stores the URL under the requested alias, or under a generated one. A generated alias that
+// is already taken is replaced by a new one, at most MaxAliasAttempts times in total.
+func saveURL(urlSaver URLSaver, req Request, aliasLength int) (string, int64, error) {
+	if req.Alias != "" {
+		id, err := urlSaver.SaveURL(req.URL, req.Alias)
+
+		return req.Alias, id, err
+	}
+
+	var (
+		alias string
+		id    int64
+		err   error
+	)
+	for range MaxAliasAttempts {
+		alias = random.NewRandomString(aliasLength)
+
+		id, err = urlSaver.SaveURL(req.URL, alias)
+		if !errors.Is(err, storage.ErrURLExists) {
+			return alias, id, err
+		}
+	}
+
+	return alias, id, fmt.Errorf("no free alias after %d attempts: %w", MaxAliasAttempts, err)
 }

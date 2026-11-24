@@ -92,6 +92,49 @@ func TestSave_GeneratesAliasWhenMissing(t *testing.T) {
 	assert.Equal(t, body.Alias, saver.alias)
 }
 
+// collidingSaver reports the first collisions generated aliases as taken and stores the next one.
+type collidingSaver struct {
+	collisions int
+	aliases    []string
+}
+
+func (c *collidingSaver) SaveURL(_, alias string) (int64, error) {
+	c.aliases = append(c.aliases, alias)
+	if len(c.aliases) <= c.collisions {
+		return 0, storage.ErrURLExists
+	}
+
+	return int64(len(c.aliases)), nil
+}
+
+func TestSave_RetriesGeneratedAliasOnCollision(t *testing.T) {
+	saver := &collidingSaver{collisions: save.MaxAliasAttempts - 1}
+	rec := serve(t, saver, `{"url":"https://example.com"}`)
+
+	require.Equal(t, http.StatusCreated, rec.Code)
+
+	var body save.Response
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Len(t, saver.aliases, save.MaxAliasAttempts)
+	assert.Equal(t, saver.aliases[len(saver.aliases)-1], body.Alias)
+}
+
+func TestSave_GivesUpAfterMaxAliasAttempts(t *testing.T) {
+	saver := &collidingSaver{collisions: save.MaxAliasAttempts}
+	rec := serve(t, saver, `{"url":"https://example.com"}`)
+
+	require.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Len(t, saver.aliases, save.MaxAliasAttempts)
+}
+
+func TestSave_DoesNotRetryRequestedAlias(t *testing.T) {
+	saver := &collidingSaver{collisions: save.MaxAliasAttempts}
+	rec := serve(t, saver, `{"url":"https://example.com","alias":"example"}`)
+
+	require.Equal(t, http.StatusConflict, rec.Code)
+	assert.Equal(t, []string{"example"}, saver.aliases)
+}
+
 func serve(t *testing.T, saver save.URLSaver, body string) *httptest.ResponseRecorder {
 	t.Helper()
 
