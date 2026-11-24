@@ -40,7 +40,7 @@ func New(log *slog.Logger, urlSaver URLSaver, aliasLength int) http.HandlerFunc 
 	validate := validator.New()
 
 	return func(w http.ResponseWriter, r *http.Request) {
-		const op = "handlers.url.save.New"
+		const op = "handlers.save.New"
 
 		log := log.With(
 			slog.String("op", op),
