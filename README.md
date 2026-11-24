@@ -7,25 +7,25 @@ logging, request validation, Basic Auth on write operations, a Docker image and 
 
 ## Why it exists
 
-It started in May 2024 as a Go learning project by a PHP backend developer and was left unfinished. It has since been
-completed as an example of a small Go service built the way a production one would be: the standard
-`cmd`/`internal`/`configs` layout, configuration from YAML with environment overrides, narrow interfaces between the
-layers, correct HTTP status codes and timeouts, graceful shutdown, and tests that run without network or real waiting.
-The layout follows [go-architecture](https://github.com/okarabudka/go-architecture).
+I built it while learning Go, coming from PHP backend work: a compact REST service that covers the everyday parts of a
+Go backend in one small codebase. Routing with chi, request validation, SQLite through `database/sql`, structured
+logging with `slog`, configuration from YAML with environment overrides, Basic Auth, graceful shutdown, and tests with
+`httptest` that run without network or real waiting.
 
 ## What you get
 
 **Three endpoints.**
 
-| Method   | Path            | Auth  | Success                               | Errors                                                      |
-|----------|-----------------|-------|---------------------------------------|-------------------------------------------------------------|
-| `POST`   | `/url`          | Basic | 201 `{"status":"OK","alias":"..."}`   | 400 invalid request, 401 no auth, 409 alias taken           |
-| `GET`    | `/{alias}`      | none  | 302 with `Location: <url>`            | 404 unknown alias                                           |
-| `DELETE` | `/url/{alias}`  | Basic | 204                                   | 401 no auth, 404 unknown alias                              |
+| Method   | Path            | Auth  | Success                               | Errors                                                                 |
+|----------|-----------------|-------|---------------------------------------|------------------------------------------------------------------------|
+| `POST`   | `/url`          | Basic | 201 `{"status":"OK","alias":"..."}`   | 400 invalid request, 401 no auth, 409 alias taken, 413 body over 4 KiB |
+| `GET`    | `/{alias}`      | none  | 302 with `Location: <url>`            | 404 unknown alias                                                      |
+| `DELETE` | `/url/{alias}`  | Basic | 204                                   | 401 no auth, 404 unknown alias                                         |
 
-`POST /url` takes `{"url": "https://...", "alias": "optional"}`. Only `http` and `https` URLs are accepted. An alias
-has at most 32 letters and digits; without one, a random alias of `alias_length` characters is generated with
-`crypto/rand`. Errors come back as `{"status":"Error","error":"..."}`.
+`POST /url` takes `{"url": "https://...", "alias": "optional"}`. Only `http` and `https` URLs of at most 2048 characters
+are accepted. An alias has at most 32 letters and digits; without one, a random alias of `alias_length` characters is
+generated with `crypto/rand`, and a new one is drawn if it is already taken (up to five attempts). Errors come back as
+`{"status":"Error","error":"..."}`.
 
 **Closed by default.** Creating and deleting links needs Basic Auth. The credentials come from `HTTP_USER` and
 `HTTP_PASSWORD` only, never from a config file, and the service refuses to start without them.
@@ -102,7 +102,7 @@ The service reads `configs/config.yaml`, or the file in `CONFIG_PATH`. The Docke
 `configs/config.docker.yaml`.
 
 | Key                 | Environment     | Default                | Meaning                                       |
-|---------------------|-----------------|------------------------|-----------------------------------------------|
+|---------------------|-----------------|------------------------|------------------------------------------------------------------------|
 | `env`               |                 | `local`                | `local`, `dev` (debug logs) or `prod`         |
 | `db_storage_path`   | `STORAGE_PATH`  | required               | SQLite database file                          |
 | `alias_length`      |                 | `6`                    | length of generated aliases                   |
@@ -140,7 +140,7 @@ scripts/smoke.sh                 curl smoke test used by make smoke and CI
 
 ## Status
 
-Maintained.
+Complete.
 
 ## License
 
