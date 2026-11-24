@@ -17,10 +17,13 @@ import (
 	"github.com/okarabudka/url-shortener/internal/storage"
 )
 
+// MaxBodyBytes caps the request body: a URL of at most 2048 characters plus an alias fits with room to spare.
+const MaxBodyBytes = 4 << 10
+
 // Request is the body of POST /url.
 type Request struct {
 	// http_url only accepts http and https, so links cannot point to javascript: or file: URLs.
-	URL   string `json:"url" validate:"required,http_url"`
+	URL   string `json:"url" validate:"required,http_url,max=2048"`
 	Alias string `json:"alias,omitempty" validate:"omitempty,alphanum,max=32"`
 }
 
@@ -49,7 +52,16 @@ func New(log *slog.Logger, urlSaver URLSaver, aliasLength int) http.HandlerFunc 
 
 		var req Request
 
-		err := render.DecodeJSON(r.Body, &req)
+		err := render.DecodeJSON(http.MaxBytesReader(w, r.Body, MaxBodyBytes), &req)
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			log.Error("request body too large", slog.Int64("limit", tooLarge.Limit))
+
+			render.Status(r, http.StatusRequestEntityTooLarge)
+			render.JSON(w, r, resp.Error("request body too large"))
+
+			return
+		}
 		if errors.Is(err, io.EOF) {
 			log.Error("request body is empty")
 
