@@ -67,7 +67,8 @@ func New(log *slog.Logger, urlSaver URLSaver, aliasLength int) http.HandlerFunc 
 			return
 		}
 
-		log.Info("request body decoded", slog.Any("request", req))
+		// The URL itself may carry tokens or personal data, so only its length is logged.
+		log.Info("request body decoded", slog.String("alias", req.Alias), slog.Int("url_length", len(req.URL)))
 
 		if err := validate.Struct(req); err != nil {
 			var validateErr validator.ValidationErrors
